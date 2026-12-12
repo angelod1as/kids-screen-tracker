@@ -419,6 +419,7 @@ export function HistoryStatement({
   emptyText,
   action,
   nameDecider = false,
+  day = null,
 }: {
   entries: readonly HistoryEntry[];
   tab: HistoryTab;
@@ -427,6 +428,8 @@ export function HistoryStatement({
   emptyText: string;
   action?: (entry: LedgerEntry | ZeroEntry) => ReactNode;
   nameDecider?: boolean;
+  /** #145: a tab keeps the chosen day. */
+  day?: string | null;
 }) {
   const total = tabTotal(entries);
 
@@ -436,7 +439,7 @@ export function HistoryStatement({
         <ChoiceLinks
           label="Extrato"
           options={HISTORY_TABS.map((value) => ({
-            href: `${basePath}?dias=${days}&aba=${value}`,
+            href: `${basePath}?dias=${days}&aba=${value}${day === null ? "" : `&dia=${day}`}`,
             label: TAB_LABELS[value],
             chosen: value === tab,
           }))}

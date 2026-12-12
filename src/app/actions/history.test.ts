@@ -24,6 +24,7 @@ import {
 import { fetchBalanceAction } from "./balance";
 import {
   fetchHistoryAction,
+  fetchHistoryDayAction,
   fetchHistoryDaysAction,
   fetchLedgerEntriesAction,
   type HistoryEntry,
@@ -1217,4 +1218,92 @@ describe("an entry approved on a later day keeps its own day (#140)", () => {
       at: APPROVED.getTime(),
     });
   });
+});
+
+describe("one day of the history (#145)", () => {
+  it("shows only that day's entries, with the balance the day started from", async () => {
+    mocked.username = "admin1";
+
+    const page = await fetchHistoryDayAction(idOf("kid1"), "2026-09-01");
+
+    expect(page.entries.map((entry) => [entry.kind, entry.occurredOn])).toEqual(
+      [["spend", "2026-09-01"]],
+    );
+    expect(page.bank).toBe(2);
+  });
+
+  it("keeps a refusal and a refused spend request on the day they were decided", async () => {
+    addRejected({
+      username: "kid1",
+      occurredOn: "2026-09-01",
+      reason: "não",
+    });
+    const { requestId } = requestSpend(
+      connection,
+      idOf("kid1"),
+      { hours: 3, destination: "Xbox", note: null },
+      new Date("2026-09-01T11:00:00Z"),
+    );
+    rejectSpendRequest(
+      connection,
+      requestId,
+      idOf("admin1"),
+      null,
+      new Date("2026-09-01T12:00:00Z"),
+    );
+    mocked.username = "admin1";
+
+    const page = await fetchHistoryDayAction(idOf("kid1"), "2026-09-01");
+    const other = await fetchHistoryDayAction(idOf("kid1"), "2026-09-02");
+
+    expect(page.entries.map((entry) => entry.kind).sort()).toEqual([
+      "rejected",
+      "rejected",
+      "spend",
+    ]);
+    expect(other.entries.map((entry) => entry.kind)).toEqual(["refund"]);
+  });
+
+  it("leaves a voided entry out of the starting balance (D52)", async () => {
+    connection.db
+      .update(ledger)
+      .set({
+        voidedAt: new Date("2026-09-03T10:00:00Z"),
+        voidedBy: idOf("admin1"),
+      })
+      .where(eq(ledger.destination, "Xbox"))
+      .run();
+    mocked.username = "admin1";
+
+    const page = await fetchHistoryDayAction(idOf("kid1"), "2026-09-03");
+
+    expect(page.bank).toBe(2);
+  });
+
+  it("is empty for a day with no entry", async () => {
+    mocked.username = "admin1";
+
+    const page = await fetchHistoryDayAction(idOf("kid1"), "2026-08-31");
+
+    expect(page).toEqual({ entries: [], bank: 2 });
+  });
+
+  it("refuses the brother's day to a kid (D33)", async () => {
+    mocked.username = "kid2";
+
+    const error = await refusal(
+      fetchHistoryDayAction(idOf("kid1"), "2026-09-01"),
+    );
+
+    expect(error.message).not.toContain("Xbox");
+  });
+
+  it.each(["2026-02-30", "01/09/2026", "2999-01-01"])(
+    "refuses %s as a day",
+    async (day) => {
+      mocked.username = "admin1";
+
+      await refusal(fetchHistoryDayAction(idOf("kid1"), day));
+    },
+  );
 });

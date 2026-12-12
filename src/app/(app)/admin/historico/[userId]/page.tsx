@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 
+import { saoPauloDay } from "../../../../../engine/day";
+
 import {
   entriesForTab,
   HISTORY_LIMIT,
@@ -9,11 +11,20 @@ import {
   MAX_HISTORY_DAYS,
   signedHours,
 } from "../../../../../ui/entries";
+import {
+  DayFilter,
+  DaySummaryView,
+  daySummary,
+  historyDay,
+} from "../../../../../ui/history-day";
 import { LinkButton } from "../../../../../ui/link-button";
 import { Panel, PanelText } from "../../../../../ui/panel";
 import { fetchRunningTimersAction } from "../../../../actions/admin-timers";
 import { fetchBalanceAction } from "../../../../actions/balance";
-import { fetchHistoryDaysAction } from "../../../../actions/history";
+import {
+  fetchHistoryDayAction,
+  fetchHistoryDaysAction,
+} from "../../../../actions/history";
 import { listKidsAction } from "../../../../actions/people";
 import { TimerControl } from "./timer-control";
 import { VoidControl } from "./void-control";
@@ -28,15 +39,21 @@ export default async function AdminKidHistoryPage({
   searchParams,
 }: {
   params: Promise<{ userId: string }>;
-  searchParams: Promise<{ dias?: string | string[]; aba?: string | string[] }>;
+  searchParams: Promise<{
+    dias?: string | string[];
+    aba?: string | string[];
+    dia?: string | string[];
+  }>;
 }) {
-  const [{ userId }, { dias, aba }, kids] = await Promise.all([
+  const [{ userId }, { dias, aba, dia }, kids] = await Promise.all([
     params,
     searchParams,
     listKidsAction(),
   ]);
   const days = historyDays(dias);
   const tab = historyTab(aba);
+  const today = saoPauloDay(new Date());
+  const day = historyDay(dia, today);
   const kid = kids.find((candidate) => String(candidate.id) === userId);
 
   if (kid === undefined) {
@@ -44,12 +61,18 @@ export default async function AdminKidHistoryPage({
   }
 
   // #64: the same cut as the boy's own screen.
-  const [{ entries, more }, balance, running] = await Promise.all([
-    fetchHistoryDaysAction(kid.id, days),
+  const [page, balance, running] = await Promise.all([
+    day === null
+      ? fetchHistoryDaysAction(kid.id, days)
+      : fetchHistoryDayAction(kid.id, day),
     fetchBalanceAction(kid.id),
     fetchRunningTimersAction(),
   ]);
   const openTimer = running.find((timer) => timer.userId === kid.id) ?? null;
+  const entries = page.entries;
+  // #145: the window's paging does not apply to a single day.
+  const more = "more" in page && page.more;
+  const summary = "bank" in page ? daySummary(entries, page.bank) : null;
   const shown = entriesForTab(entries, tab);
 
   return (
@@ -78,6 +101,13 @@ export default async function AdminKidHistoryPage({
         title={`Histórico de ${kid.displayName}`}
         top
       >
+        <DayFilter
+          basePath={`/admin/historico/${kid.id}`}
+          day={day}
+          tab={tab}
+          today={today}
+        />
+        {summary === null ? null : <DaySummaryView summary={summary} />}
         <HistoryStatement
           action={(entry) => (
             <VoidControl
@@ -96,8 +126,13 @@ export default async function AdminKidHistoryPage({
             />
           )}
           basePath={`/admin/historico/${kid.id}`}
+          day={day}
           days={days}
-          emptyText={`${kid.displayName} ainda não tem lançamentos. O que ele ganhar, gastar ou tiver recusado aparece aqui, do mais recente para o mais antigo.`}
+          emptyText={
+            day === null
+              ? `${kid.displayName} ainda não tem lançamentos. O que ele ganhar, gastar ou tiver recusado aparece aqui, do mais recente para o mais antigo.`
+              : `${kid.displayName} não tem lançamentos neste dia.`
+          }
           entries={shown}
           nameDecider
           tab={tab}

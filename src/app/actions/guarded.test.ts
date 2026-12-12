@@ -167,6 +167,7 @@ describe("the server actions this app has", () => {
       "fetchCategoriesAction",
       "fetchDashboardAction",
       "fetchHistoryAction",
+      "fetchHistoryDayAction",
       "fetchHistoryDaysAction",
       "fetchHowItWorksAction",
       "fetchLaunchDataAction",
