@@ -16,7 +16,12 @@ const APPS = [
   { key: "whatsapp", label: "WhatsApp", destination: /^(zap|whats)/ },
   { key: "instagram", label: "Instagram", destination: /^insta/ },
   // #142: on one phone this app runs inside Chrome, so Chrome is never charged.
-  { key: "chrome", label: "Chrome", informative: true },
+  {
+    key: "chrome",
+    label: "Chrome",
+    informative: true,
+    note: "Não entra na conta: o Quanto Tempo Vale? roda dentro do Chrome, então o tempo mistura o app com navegação.",
+  },
 ];
 // #142: a spend agreed with the adults to pay the day before its `occurred_on`.
 const PAYS_YESTERDAY = /\bde ontem\b/;
@@ -278,7 +283,7 @@ function renderCard(kid, familyLink, { usageDays, from, to, apps, info }) {
         (app) => `<section class="app info">
   <header><h2>${app.label}</h2><span>só informativo</span></header>
   <div class="row"><span>usou</span><span></span><b>${formatMinutes(app.used)}</b></div>
-  <p class="note">Não entra na conta: o app roda dentro do Chrome.</p>
+  <p class="note">${escapeHtml(app.note)}</p>
 </section>`,
       ),
     )
