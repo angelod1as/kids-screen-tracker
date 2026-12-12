@@ -200,7 +200,8 @@ function checkUsage(kid, familyLink) {
     const allowedOn = (day) => free + (declared.get(`${app.key} ${day}`) ?? 0);
     const allowed = usageDays.reduce((sum, day) => sum + allowedOn(day), 0);
     const used = usageDays.reduce((sum, day) => sum + usedOn(app, day), 0);
-    const over = Math.max(0, used - allowed);
+    // Whole minutes, as `early`: float noise must not skip the day walk below.
+    const over = Math.round(used - allowed) > 0 ? used - allowed : 0;
     const daily = [];
     let carried = 0;
     for (const day of over > 0 ? [] : usageDays) {

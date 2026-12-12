@@ -79,6 +79,8 @@ describe("pnpm usage:audit", () => {
           union all select 1.0, '2026-02-20', 'Zap de ontem', null
           union all select 0.5, '2026-02-21', 'Zap de ontem', null
           union all select 0.25, '2026-02-22', 'zap DE ONTEM', null
+          union all select 0.7, '2026-02-26', 'Insta', null
+          union all select 0.1, '2026-02-26', 'Insta', null
         ) r
         where k.username = 'kid2' and a.username = 'admin1';
       `);
@@ -183,6 +185,21 @@ describe("pnpm usage:audit", () => {
     );
     expect(result.stdout).toContain("  2026-02-20  1h30      1h30\n");
     expect(html).not.toContain("usou antes de pedir");
+  });
+
+  it("still walks the days when float hours close the total to the minute", () => {
+    // 0.7 h + 0.1 h is 47.999… min in binary floating point.
+    const { card: html } = card("float", {
+      "2026-02-25": { instagram: 48 },
+      "2026-02-26": { instagram: 0 },
+    });
+
+    expect(appSection(html, "Instagram")).toContain(
+      '<span class="badge ok">em dia</span>',
+    );
+    expect(appSection(html, "Instagram")).toContain(
+      "<li>2026-02-25 · 48 min</li>",
+    );
   });
 
   it("applies the free WhatsApp hour and leaves Chrome out of the count", () => {
