@@ -202,6 +202,7 @@ function checkUsage(kid, familyLink) {
       const available = carried + allowedOn(day);
       const left = available - usedOn(app, day);
       // A later surplus never pays an earlier day, so the overrun is not carried.
+      // Gated on whole minutes: float hours (1h20) must not flag a "0 min" day.
       const early = Math.round(-left) > 0 ? -left : 0;
       daily.push({ day, available, used: usedOn(app, day), early });
       carried = Math.max(0, left);
