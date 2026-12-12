@@ -67,6 +67,19 @@ describe("pnpm usage:audit", () => {
         insert into ledger (user_id, kind, hours, occurred_on, destination, created_by, voided_at)
         select k.id, 'spend', 2.0, '2026-01-10', 'Insta', k.id, 1
         from users k where k.username = 'kid1';
+        insert into ledger (user_id, kind, hours, occurred_on, destination, created_by, voided_at)
+        select k.id, 'spend', r.hours, r.day, r.destination, a.id, r.voided
+        from users k, users a, (
+          select 1.0 as hours, '2026-02-01' as day, 'Instagram' as destination, null as voided
+          union all select 0.5, '2026-02-02', 'Whats', null
+          union all select 1.0, '2026-02-11', ' insta story', null
+          union all select 5.0, '2026-02-10', 'Tv', null
+          union all select 5.0, '2026-02-10', 'Xbox', null
+          union all select 2.0, '2026-02-10', 'Zap', 1
+          union all select 0.5, '2026-02-21', 'Zap de ontem', null
+          union all select 0.25, '2026-02-22', 'zap DE ONTEM', null
+        ) r
+        where k.username = 'kid2' and a.username = 'admin1';
       `);
     } finally {
       connection.sqlite.close();
@@ -98,7 +111,79 @@ describe("pnpm usage:audit", () => {
     expect(result.stdout).toContain("saldo atual:     4h\n");
   });
 
-  it("applies the free WhatsApp hour and counts only the three apps on the card", () => {
+  function card(name: string, days: Record<string, object>) {
+    const familyLink = join(dir, `${name}.json`);
+    const out = join(dir, `${name}.html`);
+    writeFileSync(familyLink, JSON.stringify({ days }));
+    const result = run([
+      "--kid",
+      "kid2",
+      "--familylink",
+      familyLink,
+      "--out",
+      out,
+    ]);
+    return { result, card: readFileSync(out, "utf8") };
+  }
+
+  const appSection = (html: string, label: string) =>
+    html.match(new RegExp(`<h2>${label}</h2>[\\s\\S]*?</section>`))?.[0] ?? "";
+
+  it("carries unused minutes forward without flagging the later day", () => {
+    const { result, card: html } = card("carry", {
+      "2026-02-01": { whatsapp: 30, instagram: 20, chrome: 300 },
+      "2026-02-02": { whatsapp: 90, instagram: 40 },
+    });
+
+    expect(result.status).toBe(0);
+    // WhatsApp: 2 × 1h free + `Whats` 30 min; day 2 has 30 + 1h + 30 min.
+    expect(result.stdout).toContain(
+      "WhatsApp: permitido 2h30, usou 2h — em dia no total",
+    );
+    expect(result.stdout).toContain("  2026-02-02  2h        1h30\n");
+    expect(html).not.toContain("usou antes de pedir");
+    expect(html).toContain('<span class="num ok">0</span>');
+    expect(html).toContain("Ficou dentro do combinado.");
+  });
+
+  it("flags a day used before asking when the window total is within allowance", () => {
+    const { result, card: html } = card("early", {
+      "2026-02-10": { whatsapp: 100, instagram: 60 },
+      "2026-02-11": { whatsapp: 20, instagram: 0 },
+    });
+
+    expect(result.status).toBe(0);
+    // A later surplus never pays an earlier day.
+    expect(result.stdout).toContain(
+      "  2026-02-10  1h        1h40      usou antes de pedir: 40 min\n",
+    );
+    expect(appSection(html, "WhatsApp")).toContain(
+      '<span class="badge ok">em dia</span>',
+    );
+    expect(appSection(html, "WhatsApp")).toContain(
+      "<li>2026-02-10 · 40 min</li>",
+    );
+    // ` insta story` counts as Instagram; `Tv`, `Xbox` and the voided `Zap` count nowhere.
+    expect(appSection(html, "Instagram")).toContain("<li>2026-02-10 · 1h</li>");
+    expect(html).toContain('<span class="num ok">0</span>');
+    expect(html).toContain("Usou antes de pedir em WhatsApp, Instagram.");
+  });
+
+  it("lets a `de ontem` spend pay the previous day, even past the window", () => {
+    const { result, card: html } = card("yesterday", {
+      "2026-02-20": { whatsapp: 90 },
+      "2026-02-21": { whatsapp: 60 },
+    });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(
+      "WhatsApp: permitido 2h45, usou 2h30 — em dia no total",
+    );
+    expect(result.stdout).toContain("  2026-02-20  1h30      1h30\n");
+    expect(html).not.toContain("usou antes de pedir");
+  });
+
+  it("applies the free WhatsApp hour and leaves Chrome out of the count", () => {
     const familyLink = join(dir, "family-link.json");
     const out = join(dir, "card.html");
     writeFileSync(
@@ -127,10 +212,17 @@ describe("pnpm usage:audit", () => {
     expect(card).toMatch(
       /WhatsApp<\/h2><span class="badge over">\+12 min<\/span>[\s\S]*?<b>3h30<\/b>[\s\S]*?<b>3h42<\/b>/,
     );
-    expect(card).toMatch(
-      /Chrome<\/h2><span class="badge over">\+28 min<\/span>[\s\S]*?não declarou/,
+    // Over in total, so no day-by-day walk.
+    expect(card).not.toContain("usou antes de pedir");
+    expect(result.stdout).toContain(
+      "WhatsApp: permitido 3h30, usou 3h42 — passou +12 min\n\nInstagram",
     );
-    expect(card).toContain('<span class="num over">+1h</span>');
+    expect(card).toMatch(
+      /Chrome<\/h2><span>só informativo<\/span>[\s\S]*?<b>28 min<\/b>/,
+    );
+    expect(result.stdout).toContain("Chrome (informativo): usou 28 min");
+    // WhatsApp 12 min + Instagram 20 min; Chrome's 28 min stay out.
+    expect(card).toContain('<span class="num over">+32 min</span>');
     expect(card).toContain("SM-TEST");
     expect(card).not.toMatch(/__[A-Z_]+__/);
   });
