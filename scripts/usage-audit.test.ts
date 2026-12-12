@@ -76,6 +76,7 @@ describe("pnpm usage:audit", () => {
           union all select 5.0, '2026-02-10', 'Tv', null
           union all select 5.0, '2026-02-10', 'Xbox', null
           union all select 2.0, '2026-02-10', 'Zap', 1
+          union all select 1.0, '2026-02-20', 'Zap de ontem', null
           union all select 0.5, '2026-02-21', 'Zap de ontem', null
           union all select 0.25, '2026-02-22', 'zap DE ONTEM', null
         ) r
@@ -169,13 +170,14 @@ describe("pnpm usage:audit", () => {
     expect(html).toContain("Usou antes de pedir em WhatsApp, Instagram.");
   });
 
-  it("lets a `de ontem` spend pay the previous day, even past the window", () => {
+  it("lets a `de ontem` spend pay the previous day, in or past the window, never before it", () => {
     const { result, card: html } = card("yesterday", {
       "2026-02-20": { whatsapp: 90 },
       "2026-02-21": { whatsapp: 60 },
     });
 
     expect(result.status).toBe(0);
+    // The 1h dated on the first day pays 2026-02-19, outside the window.
     expect(result.stdout).toContain(
       "WhatsApp: permitido 2h45, usou 2h30 — em dia no total",
     );
