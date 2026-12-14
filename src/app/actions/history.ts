@@ -1,10 +1,11 @@
 "use server";
 
-import { and, desc, eq, gte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 
 import { requireAccess } from "../../auth/guard";
 import { getDb } from "../../db";
+import { requireCalendarDay } from "../../db/input";
 import { rejectionReason } from "../../db/queue";
 import {
   activities,
@@ -193,6 +194,61 @@ export async function fetchHistoryDaysAction(
   };
 }
 
+/** #145: one day of the history, and the balance it started from. */
+export type HistoryDay = {
+  entries: HistoryEntry[];
+  /** The balance at the end of the day before, by the balance's own rule (D52). */
+  bank: number;
+};
+
+/** #145: only `day`'s entries (D13), bounded on both sides in SQL. */
+export async function fetchHistoryDayAction(
+  targetUserId: number,
+  day: string,
+): Promise<HistoryDay> {
+  await requireAccess({ kind: "view", targetUserId });
+  requireCalendarDay(day, saoPauloDay(new Date()));
+
+  const rows: Placed<HistoryEntry>[] = [
+    ...ledgerEntries(targetUserId, HISTORY_LIMIT, day, day),
+    ...rejectedEntries(targetUserId, HISTORY_LIMIT, day, day),
+    ...rejectedSpendEntries(targetUserId, HISTORY_LIMIT, day, day),
+    ...zeroEntries(targetUserId, HISTORY_LIMIT, day, day),
+  ];
+
+  return {
+    entries: rows
+      .sort(newestFirst)
+      .slice(0, HISTORY_LIMIT)
+      .map((placed) => placed.entry),
+    bank: balanceBefore(targetUserId, day),
+  };
+}
+
+/** `fetchBalanceAction`'s sum, cut before `day`. */
+function balanceBefore(targetUserId: number, day: string): number {
+  const rows = getDb()
+    .select({ kind: ledger.kind, hours: ledger.hours })
+    .from(ledger)
+    .leftJoin(activityLogs, eq(ledger.activityLogId, activityLogs.id))
+    .where(
+      and(
+        eq(ledger.userId, targetUserId),
+        lt(ledger.occurredOn, day),
+        isNull(ledger.voidedAt),
+        isNull(activityLogs.voidedAt),
+      ),
+    )
+    .all();
+
+  const total = rows.reduce(
+    (sum, row) => sum + (row.kind === "spend" ? -row.hours : row.hours),
+    0,
+  );
+
+  return Math.round(total * 100) / 100;
+}
+
 /** The same three sources as the history, reduced to their days, newest first. D13: text compares as dates. */
 function entryDays(targetUserId: number, limit: number): string[] {
   const db = getDb();
@@ -263,6 +319,7 @@ function ledgerEntries(
   targetUserId: number,
   limit: number,
   since?: string,
+  until?: string,
 ): Placed<LedgerEntry>[] {
   const rows = getDb()
     .select({
@@ -312,6 +369,7 @@ function ledgerEntries(
       and(
         eq(ledger.userId, targetUserId),
         since === undefined ? undefined : gte(ledger.occurredOn, since),
+        until === undefined ? undefined : lte(ledger.occurredOn, until),
       ),
     )
     .orderBy(desc(ledger.occurredOn), desc(ledger.createdAt), desc(ledger.id))
@@ -366,6 +424,7 @@ function rejectedEntries(
   targetUserId: number,
   limit: number,
   since?: string,
+  until?: string,
 ): Placed<RejectedEntry>[] {
   const rows = getDb()
     .select({
@@ -387,6 +446,7 @@ function rejectedEntries(
         eq(activityLogs.userId, targetUserId),
         eq(activityLogs.status, "rejected"),
         since === undefined ? undefined : gte(activityLogs.occurredOn, since),
+        until === undefined ? undefined : lte(activityLogs.occurredOn, until),
       ),
     )
     .orderBy(
@@ -425,6 +485,7 @@ function rejectedSpendEntries(
   targetUserId: number,
   limit: number,
   since?: string,
+  until?: string,
 ): Placed<RejectedEntry>[] {
   const rows = getDb()
     .select({
@@ -453,6 +514,7 @@ function rejectedSpendEntries(
 
     const occurredOn = saoPauloDay(row.reviewedAt);
     if (since !== undefined && occurredOn < since) return [];
+    if (until !== undefined && occurredOn > until) return [];
 
     return [
       {
@@ -516,6 +578,7 @@ function zeroEntries(
   targetUserId: number,
   limit: number,
   since?: string,
+  until?: string,
 ): Placed<ZeroEntry>[] {
   const rows = getDb()
     .select({
@@ -542,6 +605,7 @@ function zeroEntries(
         eq(activityLogs.status, "approved"),
         eq(activityLogs.computedHours, 0),
         since === undefined ? undefined : gte(activityLogs.occurredOn, since),
+        until === undefined ? undefined : lte(activityLogs.occurredOn, until),
       ),
     )
     .orderBy(
