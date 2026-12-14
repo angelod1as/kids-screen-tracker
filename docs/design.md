@@ -167,6 +167,9 @@ que as regras proíbem: nada perde contraste. O que ele compra é a borda — um
 painel branco numa página branca só é painel por causa da moldura; numa página
 tingida ele já é painel antes de a moldura ser lida.
 
+A linha neutra (D61) pousa no mesmo chão, com "Não conta no saldo." escrito: a
+frase carrega o significado, e o chão só agrupa, como no desativado.
+
 ---
 
 ## Ícones
