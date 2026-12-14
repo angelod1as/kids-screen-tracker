@@ -1280,6 +1280,22 @@ describe("one day of the history (#145)", () => {
     expect(page.bank).toBe(2);
   });
 
+  it("leaves an earn voided on its log out of the starting balance (D52)", async () => {
+    connection.db
+      .update(activityLogs)
+      .set({
+        voidedAt: new Date("2026-09-03T10:00:00Z"),
+        voidedBy: idOf("admin1"),
+      })
+      .where(eq(activityLogs.userId, idOf("kid1")))
+      .run();
+    mocked.username = "admin1";
+
+    const page = await fetchHistoryDayAction(idOf("kid1"), "2026-09-01");
+
+    expect(page.bank).toBe(0);
+  });
+
   it("is empty for a day with no entry", async () => {
     mocked.username = "admin1";
 
