@@ -101,6 +101,8 @@ export const categories = sqliteTable(
     sortOrder: integer("sort_order").notNull().default(0),
     /** D14. */
     active: integer("active", { mode: "boolean" }).notNull().default(true),
+    /** D61: its entries record time and never move the balance. */
+    neutral: integer("neutral", { mode: "boolean" }).notNull().default(false),
   },
   (table) => [
     // Partial: D14 deactivates, and a plain UNIQUE would burn the name forever.

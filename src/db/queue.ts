@@ -60,6 +60,8 @@ export type QueueEntry = {
   unpriceable: Missing[] | null;
   /** The entry to decide before this one (D32), or null. */
   blockedBy: BlockingEntry | null;
+  /** D61: approving records the time and moves no hours. */
+  neutral?: boolean;
 };
 
 /** D49: a `free` value; D37: a grade; a `duration` entry without minutes. */
@@ -195,6 +197,9 @@ function calculationFor(db: Db, log: PendingLog): Calculation {
  * window is read off the edited activity, which may move it.
  */
 function pendingBefore(db: Db, log: PendingLog): BlockingEntry | undefined {
+  // D61: no price and no window, like a spend request (D58).
+  if (isNeutral(db, log.activityId)) return undefined;
+
   const found = activityFor(db, log);
   const historyFrom = historyWindowStart(log.occurredOn, found.activity);
 
@@ -207,12 +212,15 @@ function pendingBefore(db: Db, log: PendingLog): BlockingEntry | undefined {
     })
     .from(activityLogs)
     .innerJoin(activities, eq(activityLogs.activityId, activities.id))
+    .innerJoin(categories, eq(activities.categoryId, categories.id))
     .where(
       and(
         eq(activityLogs.userId, log.userId),
         eq(activityLogs.status, "pending"),
         gte(activityLogs.occurredOn, historyFrom),
         lte(activityLogs.occurredOn, log.occurredOn),
+        // D61: a neutral entry never stands in the way.
+        eq(categories.neutral, false),
       ),
     )
     .orderBy(
@@ -305,6 +313,7 @@ export function listPendingLogs(connection: Connection): QueueEntry[] {
       qualityGraded: activities.qualityGraded,
       calcMode: activities.calcMode,
       activityValue: activities.value,
+      neutral: categories.neutral,
     })
     .from(activityLogs)
     .innerJoin(users, eq(activityLogs.userId, users.id))
@@ -337,7 +346,10 @@ export function listPendingLogs(connection: Connection): QueueEntry[] {
     quality: row.quality,
     activityValue: row.activityValue,
     ...priceOrExplain(connection.db, row),
+    // D61: nothing to price; the card says so instead.
+    ...(row.neutral ? { preview: null, unpriceable: null } : {}),
     blockedBy: pendingBefore(connection.db, row) ?? null,
+    neutral: row.neutral,
   }));
 }
 
@@ -387,6 +399,18 @@ function requireDuration(minutes: number): void {
 const MAX_MINUTES = 1_000_000;
 
 const SECONDS_PER_MINUTE = 60;
+
+/** D61, read live: D37 refuses the switch while an entry of the category waits. */
+function isNeutral(db: Db, activityId: number): boolean {
+  const found = db
+    .select({ neutral: categories.neutral })
+    .from(activities)
+    .innerJoin(categories, eq(activities.categoryId, categories.id))
+    .where(eq(activities.id, activityId))
+    .get();
+
+  return found?.neutral === true;
+}
 
 /** Asked only at freeze time; the answer goes on the row, never re-read (D37). */
 function categoryOf(db: Db, activityId: number): number {
@@ -493,6 +517,21 @@ export function approveLog(
 
     requireEditableActivity(tx, edited, edited.activityId);
 
+    const neutral = isNeutral(tx, edited.activityId);
+
+    // D61: a correction cannot turn a neutral entry into an earning one, or back.
+    if (neutral !== isNeutral(tx, log.activityId)) {
+      throw new Error(
+        `entry ${logId} cannot move between a neutral category and one that counts (D61)`,
+      );
+    }
+
+    if (neutral && overrideHours !== undefined) {
+      throw new Error(
+        `entry ${logId} is neutral: it moves no hours, so it takes no value (D61)`,
+      );
+    }
+
     const blocking = pendingBefore(tx, edited);
 
     if (blocking !== undefined) {
@@ -502,8 +541,10 @@ export function approveLog(
     }
 
     // D50: no engine call, so no explanation is made up for the adult's number.
-    const calculation =
-      overrideHours === undefined
+    // D61: nor for a neutral entry, which is a zero with no ledger row (D10).
+    const calculation = neutral
+      ? { hours: 0 }
+      : overrideHours === undefined
         ? calculationFor(tx, edited)
         : { hours: overrideHours };
     // D50: kept beside the adult's number, so the gap stays explainable.

@@ -83,6 +83,7 @@ function activityFor(db: Db, activityId: number) {
       },
       active: activities.active,
       categoryActive: categories.active,
+      neutral: categories.neutral,
     })
     .from(activities)
     .innerJoin(categories, eq(activities.categoryId, categories.id))
@@ -160,6 +161,9 @@ function price(
   },
 ): Calculation {
   const found = activityFor(db, entry.activityId);
+  // D61: a zero with no ledger row (D10), and nothing to explain.
+  if (found.neutral) return { hours: 0, lines: [] };
+
   const historyFrom = historyWindowStart(entry.occurredOn, found.activity);
   const historyTo = historyWindowEnd(entry.occurredOn, found.activity);
 
@@ -188,6 +192,9 @@ function pendingBefore(
   entry: { userId: number; activityId: number; occurredOn: string },
 ): BlockingEntry | undefined {
   const found = activityFor(db, entry.activityId);
+  // D61: no price and no window, like a spend request (D58).
+  if (found.neutral) return undefined;
+
   const historyFrom = historyWindowStart(entry.occurredOn, found.activity);
 
   const blocking = db
@@ -199,12 +206,15 @@ function pendingBefore(
     })
     .from(activityLogs)
     .innerJoin(activities, eq(activityLogs.activityId, activities.id))
+    .innerJoin(categories, eq(activities.categoryId, categories.id))
     .where(
       and(
         eq(activityLogs.userId, entry.userId),
         eq(activityLogs.status, "pending"),
         gte(activityLogs.occurredOn, historyFrom),
         lte(activityLogs.occurredOn, entry.occurredOn),
+        // D61: a neutral entry never stands in the way.
+        eq(categories.neutral, false),
       ),
     )
     .orderBy(

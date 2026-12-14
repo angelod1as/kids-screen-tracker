@@ -4,6 +4,7 @@ import { shiftDate } from "../engine/day";
 import type { Connection } from "./client";
 import { writeTransaction } from "./client";
 import { requireNoteWhenRequired, requireText } from "./input";
+import { noteRequiredColumn } from "./neutral";
 import { requireActiveKid } from "./people";
 import { activities, activityLogs, categories } from "./schema";
 
@@ -55,7 +56,7 @@ export function listRequestableActivities(
       categoryName: categories.name,
       name: activities.name,
       description: activities.description,
-      noteRequired: activities.noteRequired,
+      noteRequired: noteRequiredColumn,
       observationPrompt: activities.observationPrompt,
       calcMode: activities.calcMode,
       presumedMinutes: activities.presumedMinutes,
@@ -104,7 +105,7 @@ export function requestLog(
         name: activities.name,
         calcMode: activities.calcMode,
         presumedMinutes: activities.presumedMinutes,
-        noteRequired: activities.noteRequired,
+        noteRequired: noteRequiredColumn,
         active: activities.active,
         categoryActive: categories.active,
       })

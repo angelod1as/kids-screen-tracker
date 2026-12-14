@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { openDatabase } from "./client";
 import { migrationsFolder } from "./migrate";
-import { activities, activityLogs, categories, ledger, users } from "./schema";
+import { activities, activityLogs, ledger, users } from "./schema";
 
 const QUARTER_GRADES = "0016_quarter_grades";
 
@@ -64,11 +64,12 @@ describe("0016, the quarter grades (D60)", () => {
       .values({ username: "kid1", displayName: "Kid1", role: "kid" })
       .returning()
       .all();
-    const [category] = db
-      .insert(categories)
-      .values({ name: "Casa", baseRate: 1, decayStepHours: null })
-      .returning()
-      .all();
+    // Raw SQL: the schema's insert names `neutral`, which 0017 adds later.
+    const category = connection.sqlite
+      .prepare(
+        "insert into categories (name, base_rate) values ('Casa', 1) returning id",
+      )
+      .get() as { id: number } | undefined;
     if (!admin || !kid || !category) throw new Error("insert returned no row");
     const [activity] = db
       .insert(activities)
