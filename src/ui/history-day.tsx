@@ -2,7 +2,7 @@ import type { HistoryEntry } from "../app/actions/history";
 import { requireCalendarDay } from "../db/input";
 import { Button } from "./button";
 import { Field } from "./field";
-import { formatHours } from "./hours";
+import { formatDuration, formatHours } from "./hours";
 import { LinkButton } from "./link-button";
 import { META_CLASS, READOUT_CLASS } from "./style";
 
@@ -31,6 +31,8 @@ export type DaySummary = {
   fromToday: number;
   /** What neither covered: the balance went below zero. */
   beyond: number;
+  /** D61: time recorded in a neutral category, in minutes; never in the sums above. */
+  neutralMinutes: number;
 };
 
 /** #145: the spend draws on the bank first, then on the day's income. D9: rounded once. */
@@ -40,8 +42,12 @@ export function daySummary(
 ): DaySummary {
   let requested = 0;
   let used = 0;
+  let neutralMinutes = 0;
 
   for (const entry of entries) {
+    if (entry.kind === "zero" && entry.neutral && entry.voided === null) {
+      neutralMinutes += entry.durationMinutes ?? 0;
+    }
     if (entry.kind === "zero" || entry.kind === "rejected") continue;
     if (entry.voided !== null) continue;
     if (entry.kind === "spend") used += entry.hours;
@@ -59,6 +65,7 @@ export function daySummary(
     fromBank,
     fromToday,
     beyond: round(used - fromBank - fromToday),
+    neutralMinutes,
   };
 }
 
@@ -132,6 +139,16 @@ export function DaySummaryView({ summary }: { summary: DaySummary }) {
         <span className="break-words text-base text-black">
           {parts.join(" · ")}
         </span>
+      )}
+      {summary.neutralMinutes === 0 ? null : (
+        <div className="flex items-baseline justify-between gap-3">
+          <span className={`${META_CLASS} text-black`}>
+            Neutro (não conta no saldo)
+          </span>
+          <span className={`${READOUT_CLASS} shrink-0 text-black`}>
+            {formatDuration(summary.neutralMinutes)}
+          </span>
+        </div>
       )}
     </div>
   );

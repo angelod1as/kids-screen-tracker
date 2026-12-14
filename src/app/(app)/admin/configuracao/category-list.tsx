@@ -15,6 +15,7 @@ import {
 } from "../../../../engine/limits";
 import { keptUnlessRetyped, minutesToHours } from "../../../../engine/timer";
 import { Button } from "../../../../ui/button";
+import { ChoiceGroup } from "../../../../ui/choice";
 import { ErrorNote } from "../../../../ui/error-note";
 import { failureText } from "../../../../ui/failure";
 import { Field, TimeFields } from "../../../../ui/field";
@@ -97,7 +98,15 @@ export type CategoryDraft = {
   /** Percentage points ("50"); the column is a fraction, converted once in `categoryInputOf`. */
   alternationBonusPct: string;
   sortOrder: string;
+  /** D61. */
+  neutral?: boolean;
 };
+
+/** D61: the question the owner asks, not the column's name. */
+const COUNTS_IN_BALANCE = [
+  { value: 0, label: "Sim" },
+  { value: 1, label: "Não, neutra" },
+] as const;
 
 export const EMPTY_CATEGORY: CategoryDraft = {
   name: "",
@@ -144,6 +153,7 @@ export function categoryInputOf(draft: CategoryDraft): CategoryRequest | null {
     decayStep,
     alternationBonusPct,
     sortOrder,
+    neutral: draft.neutral === true,
   };
 }
 
@@ -273,6 +283,7 @@ export function draftOf(category: CategoryRow): CategoryDraft {
     savedDecayStepHours: category.decayStepHours,
     alternationBonusPct: percentText(category.alternationBonusPct),
     sortOrder: String(category.sortOrder),
+    neutral: category.neutral === true,
   };
 }
 
@@ -297,6 +308,8 @@ export function shapeNote(name: string): string | null {
 }
 
 export function categorySummary(category: CategoryRow): string {
+  if (category.neutral === true) return "neutra · não conta no saldo";
+
   const asymptote = asymptoteHours(category.baseRate, category.decayStepHours);
   const decay =
     category.decayStepHours === null
@@ -483,6 +496,12 @@ export function CategoryDetail({
           <li className={ROW_CLASS}>
             <span className="text-base text-black">Ordem na lista</span>
             <span className={READOUT_CLASS}>{category.sortOrder}</span>
+          </li>
+          <li className={ROW_CLASS}>
+            <span className="text-base text-black">Conta no saldo</span>
+            <span className={READOUT_CLASS}>
+              {category.neutral === true ? "Não, neutra" : "Sim"}
+            </span>
           </li>
         </ul>
 
@@ -783,6 +802,19 @@ function CategoryFields({
           value={draft.sortOrder}
         />
       </div>
+
+      <ChoiceGroup
+        legend="Conta no saldo"
+        onSelect={(value) => onChange({ ...draft, neutral: value === 1 })}
+        options={COUNTS_IN_BALANCE}
+        value={draft.neutral === true ? 1 : 0}
+      />
+      {draft.neutral === true ? (
+        <p className="text-base text-black">
+          Neutra: o menino registra o tempo com uma observação obrigatória, o
+          adulto aprova na fila, e nada entra nem sai do saldo.
+        </p>
+      ) : null}
     </div>
   );
 }

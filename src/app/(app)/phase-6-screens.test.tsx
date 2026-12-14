@@ -251,6 +251,7 @@ describe("the form the endpoint is handed (#26)", () => {
       decayStep: { hours: 1, minutes: 0 },
       alternationBonusPct: 0.5,
       sortOrder: 0,
+      neutral: false,
     });
   });
 
