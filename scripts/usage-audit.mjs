@@ -11,16 +11,20 @@ const Database = createRequire(join(process.cwd(), "/"))("better-sqlite3");
 
 const MINUTES_PER_HOUR = 60;
 const FREE_WHATSAPP_MINUTES_PER_DAY = 60;
+// Prefixes, so `Zap de ontem` and `Whats` count; `Tv` and `Xbox` never match.
 const APPS = [
-  { key: "whatsapp", label: "WhatsApp", destinations: ["zap", "whatsapp"] },
+  { key: "whatsapp", label: "WhatsApp", destination: /^(zap|whats)/ },
+  { key: "instagram", label: "Instagram", destination: /^insta/ },
+  // #142: on one phone this app runs inside Chrome, so Chrome is never charged.
   {
-    key: "instagram",
-    label: "Instagram",
-    destinations: ["insta", "instagram"],
+    key: "chrome",
+    label: "Chrome",
+    informative: true,
+    note: "Não entra na conta: o Quanto Tempo Vale? roda dentro do Chrome, então o tempo mistura o app com navegação.",
   },
-  // Not requestable in the app, so every Chrome minute is undeclared.
-  { key: "chrome", label: "Chrome", destinations: [] },
 ];
+// #142: a spend agreed with the adults to pay the day before its `occurred_on`.
+const PAYS_YESTERDAY = /\bde ontem\b/;
 
 function parseArgs(argv) {
   const args = {};
@@ -154,7 +158,9 @@ function auditKid(kid) {
   console.log(lines.join("\n"));
 }
 
-function renderCard(kid, familyLink) {
+// #142: the window total first; only when it closes, the days in order, with
+// unused minutes carried forward and never back.
+function checkUsage(kid, familyLink) {
   const usageDays = Object.keys(familyLink.days ?? {}).sort();
   if (usageDays.length === 0) fail("Family Link JSON has no days.");
   // A malformed day matches no `occurred_on` and silently undercounts "declarado".
@@ -162,38 +168,92 @@ function renderCard(kid, familyLink) {
   if (badDay) fail(`Family Link day "${badDay}" must be YYYY-MM-DD.`);
   const from = usageDays[0];
   const to = usageDays[usageDays.length - 1];
-  // The card's window is the Family Link days, not `--since`.
-  const declared = new Map(
-    db
-      .prepare(
-        `select lower(trim(coalesce(l.destination, ''))) as destination,
-           sum(l.hours) as hours
-         ${LIVE_LEDGER} and l.kind = 'spend'
-           and l.occurred_on in (select value from json_each(?))
-         group by 1`,
-      )
-      .all(kid.id, JSON.stringify(usageDays))
-      .map((row) => [row.destination, row.hours]),
-  );
-
-  const apps = APPS.map((app) => {
-    const declaredMinutes =
-      app.destinations.reduce(
-        (sum, destination) => sum + (declared.get(destination) ?? 0),
-        0,
-      ) * MINUTES_PER_HOUR;
-    const free =
-      app.key === "whatsapp"
-        ? FREE_WHATSAPP_MINUTES_PER_DAY * usageDays.length
-        : 0;
-    const allowed = free + declaredMinutes;
-    const used = usageDays.reduce(
-      (sum, day) => sum + (Number(familyLink.days[day][app.key]) || 0),
-      0,
+  const usedOn = (app, day) => Number(familyLink.days[day][app.key]) || 0;
+  // The card's window is the Family Link days, not `--since`; the day after
+  // each one is read too, for its "de ontem".
+  const declared = new Map();
+  const spends = db
+    .prepare(
+      `select l.occurred_on as day,
+         lower(trim(coalesce(l.destination, ''))) as destination,
+         sum(l.hours) as hours
+       ${LIVE_LEDGER} and l.kind = 'spend'
+         and l.occurred_on in (select value from json_each(?))
+       group by 1, 2`,
+    )
+    .all(
+      kid.id,
+      JSON.stringify([...usageDays, ...usageDays.map((d) => addDays(d, 1))]),
     );
-    return { ...app, allowed, used, over: Math.max(0, used - allowed) };
-  });
+  for (const row of spends) {
+    const day = PAYS_YESTERDAY.test(row.destination)
+      ? addDays(row.day, -1)
+      : row.day;
+    const app = APPS.find((a) => a.destination?.test(row.destination));
+    if (!app || !usageDays.includes(day)) continue;
+    const key = `${app.key} ${day}`;
+    declared.set(key, (declared.get(key) ?? 0) + row.hours * MINUTES_PER_HOUR);
+  }
 
+  const apps = APPS.filter((app) => !app.informative).map((app) => {
+    const free = app.key === "whatsapp" ? FREE_WHATSAPP_MINUTES_PER_DAY : 0;
+    const allowedOn = (day) => free + (declared.get(`${app.key} ${day}`) ?? 0);
+    const allowed = usageDays.reduce((sum, day) => sum + allowedOn(day), 0);
+    const used = usageDays.reduce((sum, day) => sum + usedOn(app, day), 0);
+    // Whole minutes, as `early`: float noise must not skip the day walk below.
+    const over = Math.round(used - allowed) > 0 ? used - allowed : 0;
+    const daily = [];
+    let carried = 0;
+    for (const day of over > 0 ? [] : usageDays) {
+      const available = carried + allowedOn(day);
+      const left = available - usedOn(app, day);
+      // A later surplus never pays an earlier day, so the overrun is not carried.
+      // Gated on whole minutes: float hours (1h20) must not flag a "0 min" day.
+      const early = Math.round(-left) > 0 ? -left : 0;
+      daily.push({ day, available, used: usedOn(app, day), early });
+      carried = Math.max(0, left);
+    }
+    const earlyDays = daily.filter((entry) => entry.early > 0);
+    return { ...app, allowed, used, over, daily, earlyDays };
+  });
+  const info = APPS.filter((app) => app.informative).map((app) => ({
+    ...app,
+    used: usageDays.reduce((sum, day) => sum + usedOn(app, day), 0),
+  }));
+  return { usageDays, from, to, apps, info };
+}
+
+function printCheck({ from, to, apps, info }) {
+  const lines = ["", `Family Link — ${from} a ${to}`];
+  for (const app of apps) {
+    const status =
+      app.over > 0 ? `passou +${formatMinutes(app.over)}` : "em dia no total";
+    lines.push(
+      "",
+      `${app.label}: permitido ${formatMinutes(app.allowed)}, usou ${formatMinutes(app.used)} — ${status}`,
+    );
+    if (app.daily.length === 0) continue;
+    lines.push("  dia         tinha     usou");
+    for (const entry of app.daily) {
+      const flag =
+        entry.early > 0
+          ? `  usou antes de pedir: ${formatMinutes(entry.early)}`
+          : "";
+      lines.push(
+        `  ${entry.day}  ${formatMinutes(entry.available).padEnd(8)}  ${formatMinutes(entry.used).padEnd(8)}${flag}`.trimEnd(),
+      );
+    }
+  }
+  for (const app of info) {
+    lines.push(
+      "",
+      `${app.label} (informativo): usou ${formatMinutes(app.used)}`,
+    );
+  }
+  console.log(lines.join("\n"));
+}
+
+function renderCard(kid, familyLink, { usageDays, from, to, apps, info }) {
   const totalOver = apps.reduce((sum, app) => sum + app.over, 0);
   const appHtml = apps
     .map((app) => {
@@ -207,20 +267,40 @@ function renderCard(kid, familyLink) {
         app.allowed === 0 && app.used > 0
           ? `<p class="note">não declarou</p>`
           : "";
+      const early =
+        app.earlyDays.length > 0
+          ? `<p class="note">usou antes de pedir:</p>
+  <ul class="early">${app.earlyDays.map((entry) => `<li>${entry.day} · ${formatMinutes(entry.early)}</li>`).join("")}</ul>`
+          : "";
       return `<section class="app">
   <header><h2>${app.label}</h2>${status}</header>
   <div class="row"><span>permitido</span><div class="track"><div class="bar allowed" style="width:${width(app.allowed)}"></div></div><b>${formatMinutes(app.allowed)}</b></div>
   <div class="row"><span>usou</span><div class="track"><div class="bar used ${app.over > 0 ? "over" : "ok"}" style="width:${width(app.used)}"></div></div><b>${formatMinutes(app.used)}</b></div>
-  ${undeclared}
+  ${undeclared}${early}
 </section>`;
     })
+    .concat(
+      info.map(
+        (app) => `<section class="app info">
+  <header><h2>${app.label}</h2><span>só informativo</span></header>
+  <div class="row"><span>usou</span><span></span><b>${formatMinutes(app.used)}</b></div>
+  <p class="note">${escapeHtml(app.note)}</p>
+</section>`,
+      ),
+    )
     .join("\n");
 
   const overApps = apps.filter((app) => app.over > 0).map((app) => app.label);
-  const conclusion =
-    overApps.length === 0
-      ? "Ficou dentro do combinado."
-      : `Passou do combinado em ${overApps.join(", ")}.`;
+  const earlyApps = apps
+    .filter((app) => app.earlyDays.length > 0)
+    .map((app) => app.label);
+  const conclusion = [
+    overApps.length > 0 && `Passou do combinado em ${overApps.join(", ")}.`,
+    earlyApps.length > 0 && `Usou antes de pedir em ${earlyApps.join(", ")}.`,
+    overApps.length + earlyApps.length === 0 && "Ficou dentro do combinado.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const template = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), "usage-card.template.html"),
@@ -261,7 +341,9 @@ try {
     auditKid(kid);
     if (args.familylink) {
       const familyLink = JSON.parse(readFileSync(args.familylink, "utf8"));
-      const html = renderCard(kid, familyLink);
+      const check = checkUsage(kid, familyLink);
+      printCheck(check);
+      const html = renderCard(kid, familyLink, check);
       const out = args.out ?? "usage-card.html";
       writeFileSync(out, html);
       console.log(`\ncard: ${out}`);
