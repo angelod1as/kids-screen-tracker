@@ -1,5 +1,5 @@
 import type { HistoryEntry } from "../app/actions/history";
-import { shiftDate } from "../engine/day";
+import { requireCalendarDay } from "../db/input";
 import { Button } from "./button";
 import { Field } from "./field";
 import { formatHours } from "./hours";
@@ -11,12 +11,15 @@ export function historyDay(
   param: string | string[] | undefined,
   today: string,
 ): string | null {
-  if (typeof param !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(param)) {
+  if (typeof param !== "string") return null;
+
+  try {
+    requireCalendarDay(param, today);
+  } catch {
     return null;
   }
-  if (Number.isNaN(Date.parse(`${param}T00:00:00Z`))) return null;
 
-  return shiftDate(param, 0) === param && param <= today ? param : null;
+  return param;
 }
 
 export type DaySummary = {
