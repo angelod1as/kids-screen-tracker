@@ -327,23 +327,24 @@ function Card({
 
           {timed ? (
             <>
-              {/* D61: the server refuses moving across neutral, so no picker here. */}
-              {entry.neutral ? null : (
-                <Select
-                  id={`atividade-${entry.id}`}
-                  label="Atividade"
-                  onChange={(value) => setActivityId(Number(value))}
-                  value={String(activityId)}
-                >
-                  {activities
-                    .filter((activity) => activity.neutral !== true)
-                    .map((activity) => (
-                      <option key={activity.id} value={activity.id}>
-                        {activity.categoryName} · {activity.name}
-                      </option>
-                    ))}
-                </Select>
-              )}
+              <Select
+                id={`atividade-${entry.id}`}
+                label="Atividade"
+                onChange={(value) => setActivityId(Number(value))}
+                value={String(activityId)}
+              >
+                {activities
+                  // D61: the server refuses a move across the neutral line.
+                  .filter(
+                    (activity) =>
+                      (activity.neutral === true) === (entry.neutral === true),
+                  )
+                  .map((activity) => (
+                    <option key={activity.id} value={activity.id}>
+                      {activity.categoryName} · {activity.name}
+                    </option>
+                  ))}
+              </Select>
 
               <TimeFields
                 id={`duracao-${entry.id}`}

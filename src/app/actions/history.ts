@@ -98,7 +98,7 @@ export type ZeroEntry = {
   voided: VoidMark | null;
   /** Who approved it (emenda à D50). */
   decidedBy: string | null;
-  /** D61: time recorded in a neutral category, read off the frozen bucket (D37). */
+  /** D61: read live off the frozen bucket's category, a residue D61 accepts. */
   neutral?: boolean;
   durationMinutes?: number | null;
 };
