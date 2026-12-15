@@ -11,6 +11,7 @@ import type { Connection } from "../../db/client";
 import { openDatabase } from "../../db/client";
 import { migrateDatabase } from "../../db/migrate";
 import { approveLog, listPendingLogs } from "../../db/queue";
+import { RefusalError } from "../../db/refusal";
 import { requestLog } from "../../db/requests";
 import { activities, categories, ledger } from "../../db/schema";
 import { seedWithTestUsers } from "../../db/test-users";
@@ -18,6 +19,7 @@ import { startTimer, stopTimer } from "../../db/timers";
 import { daySummary } from "../../ui/history-day";
 import { fetchBalanceAction } from "./balance";
 import { fetchHistoryAction, fetchHistoryDayAction } from "./history";
+import { approveLogAction, fetchQueueAction } from "./queue";
 
 /** D61, through the same writes a forged POST reaches. */
 
@@ -134,15 +136,32 @@ describe("a neutral category (D61)", () => {
 
     expect(() =>
       approveLog(connection, logId, ADMIN1, { overrideHours: 2 }, NOW),
-    ).toThrow(/neutral/);
+    ).toThrow(RefusalError);
     expect(() =>
       approveLog(connection, logId, ADMIN1, { activityId: READING }, NOW),
-    ).toThrow(/neutral/);
+    ).toThrow(RefusalError);
 
     const reading = request(READING, 60, null);
     expect(() =>
       approveLog(connection, reading, ADMIN1, { activityId: chrome }, NOW),
-    ).toThrow(/neutral/);
+    ).toThrow(RefusalError);
+  });
+
+  it("returns the refusal's sentence to the browser, not a digest (#7)", async () => {
+    const reading = request(READING, 60, null);
+
+    expect(
+      await approveLogAction(reading, { activityId: chrome }),
+    ).toMatchObject({ refused: expect.stringMatching(/neutra/) });
+  });
+
+  it("marks neutral activities for the queue's correction picker to leave out", async () => {
+    request(READING, 60, null);
+
+    const { activities: picker } = await fetchQueueAction();
+    expect(picker.find((activity) => activity.id === chrome)).toMatchObject({
+      neutral: true,
+    });
   });
 
   it("neither blocks nor waits for an earning entry in the queue (D32)", () => {

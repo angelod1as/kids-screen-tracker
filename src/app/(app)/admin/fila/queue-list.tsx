@@ -335,11 +335,13 @@ function Card({
                   onChange={(value) => setActivityId(Number(value))}
                   value={String(activityId)}
                 >
-                  {activities.map((activity) => (
-                    <option key={activity.id} value={activity.id}>
-                      {activity.categoryName} · {activity.name}
-                    </option>
-                  ))}
+                  {activities
+                    .filter((activity) => activity.neutral !== true)
+                    .map((activity) => (
+                      <option key={activity.id} value={activity.id}>
+                        {activity.categoryName} · {activity.name}
+                      </option>
+                    ))}
                 </Select>
               )}
 

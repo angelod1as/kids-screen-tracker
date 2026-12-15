@@ -267,6 +267,10 @@ function priceOrExplain(
   db: Db,
   log: PendingLog,
 ): { preview: Calculation | null; unpriceable: Missing[] | null } {
+  // D61: nothing to price; the card says so instead.
+  if (isNeutral(db, log.activityId))
+    return { preview: null, unpriceable: null };
+
   try {
     return { preview: calculationFor(db, log), unpriceable: null };
   } catch {
@@ -346,8 +350,6 @@ export function listPendingLogs(connection: Connection): QueueEntry[] {
     quality: row.quality,
     activityValue: row.activityValue,
     ...priceOrExplain(connection.db, row),
-    // D61: nothing to price; the card says so instead.
-    ...(row.neutral ? { preview: null, unpriceable: null } : {}),
     blockedBy: pendingBefore(connection.db, row) ?? null,
     neutral: row.neutral,
   }));
@@ -521,14 +523,14 @@ export function approveLog(
 
     // D61: a correction cannot turn a neutral entry into an earning one, or back.
     if (neutral !== isNeutral(tx, log.activityId)) {
-      throw new Error(
-        `entry ${logId} cannot move between a neutral category and one that counts (D61)`,
+      throw new RefusalError(
+        `Não dá para aprovar a entrada ${logId} com essa correção: uma categoria neutra não conta no saldo, e a entrada não pode passar de uma categoria neutra para uma que conta, nem o contrário.`,
       );
     }
 
     if (neutral && overrideHours !== undefined) {
-      throw new Error(
-        `entry ${logId} is neutral: it moves no hours, so it takes no value (D61)`,
+      throw new RefusalError(
+        `A entrada ${logId} é de uma categoria neutra: ela não mexe no saldo, então não recebe valor final.`,
       );
     }
 

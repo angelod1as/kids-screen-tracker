@@ -610,6 +610,8 @@ export type TimedActivity = {
   categoryId: number;
   categoryName: string;
   maxSessionMinutes: number | null;
+  /** D61: the queue's correction stays on its side of the neutral line. */
+  neutral?: boolean;
 };
 
 /**
@@ -626,6 +628,7 @@ export function listTimedActivities(connection: Connection): TimedActivity[] {
       categoryId: categories.id,
       categoryName: categories.name,
       maxSessionMinutes: activities.maxSessionMinutes,
+      neutral: categories.neutral,
     })
     .from(activities)
     .innerJoin(categories, eq(activities.categoryId, categories.id))
