@@ -242,4 +242,19 @@ describe("a neutral category (D61)", () => {
       }),
     ).toThrow(/Chrome no celular|Uso livre/);
   });
+
+  it("refuses switching the category while its stopwatch is open (D37)", () => {
+    startTimer(connection, KID1, chrome, NOW);
+
+    expect(() =>
+      updateCategory(connection, chromeCategory, {
+        name: "Uso livre",
+        baseRate: null,
+        decayStepHours: null,
+        alternationBonusPct: 0,
+        sortOrder: 0,
+        neutral: false,
+      }),
+    ).toThrow(/Chrome no celular|Uso livre/);
+  });
 });

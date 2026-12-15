@@ -2594,3 +2594,5 @@ prévia, e o cronômetro aberto, parado, virou registro como antes.
   comum: nenhum saldo muda, porque elas nunca tiveram linha no ledger.
 - O valor da atividade continua obrigatório no formulário de uma categoria
   neutra, e não é lido por nada.
+- O passo do desgaste e o bônus de alternância continuam editáveis numa
+  categoria neutra, e também não são lidos por nada.
