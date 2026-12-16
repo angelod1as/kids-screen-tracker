@@ -208,6 +208,22 @@ describe("what the calculator is given (#17)", () => {
     ).not.toContain(2);
   });
 
+  it("leaves out a neutral category and its activities (D61)", async () => {
+    connection.db
+      .update(categories)
+      .set({ neutral: true })
+      .where(eq(categories.id, 2))
+      .run();
+    mocked.username = "kid1";
+
+    const data = await fetchCalculatorDataAction(idOf("kid1"));
+
+    expect(data.categories.map((category) => category.id)).not.toContain(2);
+    expect(
+      data.activities.map((activity) => activity.categoryId),
+    ).not.toContain(2);
+  });
+
   it("says which day it is, in São Paulo (D13)", async () => {
     mocked.username = "kid1";
 
