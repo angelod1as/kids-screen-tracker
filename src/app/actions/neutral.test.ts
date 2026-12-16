@@ -10,6 +10,7 @@ import { updateCategory } from "../../db/categories";
 import type { Connection } from "../../db/client";
 import { openDatabase } from "../../db/client";
 import { migrateDatabase } from "../../db/migrate";
+import { participatingCategoryIds } from "../../db/participating";
 import { approveLog, listPendingLogs } from "../../db/queue";
 import { RefusalError } from "../../db/refusal";
 import { requestLog } from "../../db/requests";
@@ -256,5 +257,18 @@ describe("a neutral category (D61)", () => {
         neutral: false,
       }),
     ).toThrow(/Chrome no celular|Uso livre/);
+  });
+
+  // BONUS_ENABLED is off (D57), so the engine cannot show it; this is the input it reads.
+  it("never unlocks the alternation bonus for another category, even with a bonus set (D56)", () => {
+    connection.db
+      .update(categories)
+      .set({ alternationBonusPct: 0.5 })
+      .where(eq(categories.id, chromeCategory))
+      .run();
+
+    expect(participatingCategoryIds(connection.db)).not.toContain(
+      chromeCategory,
+    );
   });
 });
