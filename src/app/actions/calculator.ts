@@ -61,7 +61,8 @@ export async function fetchCalculatorDataAction(
       alternationBonusPct: categories.alternationBonusPct,
     })
     .from(categories)
-    .where(eq(categories.active, true))
+    // D61: a neutral category earns nothing to simulate.
+    .where(and(eq(categories.active, true), eq(categories.neutral, false)))
     .orderBy(asc(categories.sortOrder), asc(categories.id))
     .all();
 

@@ -10,6 +10,7 @@ import { rejectionReason } from "../../db/queue";
 import {
   activities,
   activityLogs,
+  categories,
   ledger,
   spendRequests,
   users,
@@ -97,6 +98,9 @@ export type ZeroEntry = {
   voided: VoidMark | null;
   /** Who approved it (emenda à D50). */
   decidedBy: string | null;
+  /** D61: read live off the frozen bucket's category, a residue D61 accepts. */
+  neutral?: boolean;
+  durationMinutes?: number | null;
 };
 
 export type HistoryEntry = LedgerEntry | RejectedEntry | ZeroEntry;
@@ -594,9 +598,12 @@ function zeroEntries(
       voidedAt: activityLogs.voidedAt,
       voidedBy: voider.displayName,
       reviewedBy: reviewer.displayName,
+      neutral: categories.neutral,
+      durationMinutes: activityLogs.durationMinutes,
     })
     .from(activityLogs)
     .innerJoin(activities, eq(activityLogs.activityId, activities.id))
+    .leftJoin(categories, eq(categories.id, activityLogs.categoryId))
     .leftJoin(voider, eq(voider.id, activityLogs.voidedBy))
     .leftJoin(reviewer, eq(reviewer.id, activityLogs.reviewedBy))
     .where(
@@ -631,6 +638,8 @@ function zeroEntries(
       override: adultValue(row),
       voided: voidMark(row.voidedAt?.getTime() ?? null, row.voidedBy),
       decidedBy: row.reviewedBy,
+      neutral: row.neutral === true,
+      durationMinutes: row.durationMinutes,
     },
   }));
 }

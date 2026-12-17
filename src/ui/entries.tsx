@@ -24,6 +24,7 @@ import {
   META_CLASS,
   READOUT_CLASS,
   ROW_CLASS,
+  SURFACE_BG_CLASS,
 } from "./style";
 
 /** Not beside the query: a `"use server"` module may export only async functions. */
@@ -304,19 +305,29 @@ function ZeroRow({
   nameDecider: boolean;
   today: string;
 }) {
+  // D61: on the page floor, the grey the palette has, and said in words.
   return (
-    <li className={ROW_CLASS}>
+    <li className={`${ROW_CLASS} ${entry.neutral ? SURFACE_BG_CLASS : ""}`}>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="break-words text-base font-bold text-black">
           {entry.label}
         </span>
         <span className={`${META_CLASS} text-black`}>
-          {kindLabel("earn")} · {formatShortDay(entry.occurredOn, today)}
+          {entry.neutral ? "Neutro" : kindLabel("earn")} ·{" "}
+          {formatShortDay(entry.occurredOn, today)}
           {nameDecider ? "" : ` às ${formatTime(entry.at)}`}
           {nameDecider && entry.override !== null
             ? ` · ${overriddenText(entry.decidedBy)}`
             : ""}
         </span>
+        {entry.neutral ? (
+          <span className="break-words text-base text-black">
+            {entry.durationMinutes == null
+              ? ""
+              : `Tempo: ${formatDuration(entry.durationMinutes)}. `}
+            Não conta no saldo.
+          </span>
+        ) : null}
         <ObservationLine note={entry.observation} />
         {entry.override === null ? null : (
           <AdultValueText override={entry.override} />
@@ -335,7 +346,7 @@ function ZeroRow({
       <span
         className={`${READOUT_CLASS} shrink-0 text-black ${entry.voided === null ? "" : "line-through"}`}
       >
-        {formatHours(0)}
+        {entry.neutral ? `+${formatHours(0)}` : formatHours(0)}
       </span>
     </li>
   );

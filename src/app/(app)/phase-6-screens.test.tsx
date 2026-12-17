@@ -251,6 +251,7 @@ describe("the form the endpoint is handed (#26)", () => {
       decayStep: { hours: 1, minutes: 0 },
       alternationBonusPct: 0.5,
       sortOrder: 0,
+      neutral: false,
     });
   });
 
@@ -314,6 +315,39 @@ describe("what a category says about itself in the list (#26)", () => {
     expect(categorySummary({ ...MENTE, alternationBonusPct: 0.125 })).toBe(
       "até 4h por dia · +12,5% ao alternar",
     );
+  });
+});
+
+describe("a neutral category in Configuração (D61)", () => {
+  it("says in the list that it does not count, with no ceiling or bonus", () => {
+    expect(categorySummary({ ...MENTE, neutral: true })).toBe(
+      "neutra · não conta no saldo",
+    );
+  });
+
+  it("says on its own page whether it counts in the balance", () => {
+    const neutral = renderToStaticMarkup(
+      <CategoryDetail
+        activities={[]}
+        initial={{ ...MENTE, neutral: true }}
+        initialLocks={mocked.locks}
+      />,
+    );
+    const counting = renderToStaticMarkup(
+      <CategoryDetail
+        activities={[]}
+        initial={MENTE}
+        initialLocks={mocked.locks}
+      />,
+    );
+
+    expect(neutral).toContain("Não, neutra");
+    expect(counting).not.toContain("Não, neutra");
+  });
+
+  it("hands the endpoint the switch the adult chose", () => {
+    expect(categoryInputOf({ ...DRAFT, neutral: true })?.neutral).toBe(true);
+    expect(categoryInputOf(DRAFT)?.neutral).toBe(false);
   });
 });
 

@@ -61,6 +61,7 @@ describe("the day's summary (#145)", () => {
       fromBank: 10,
       fromToday: 5,
       beyond: 0,
+      neutralMinutes: 0,
     });
   });
 
@@ -87,13 +88,21 @@ describe("the day's summary (#145)", () => {
       fromBank: 10,
       fromToday: 8,
       beyond: 2,
+      neutralMinutes: 0,
     });
   });
 
   it("takes nothing from a negative bank", () => {
     expect(
       daySummary([ledger(1, "earn", 2), ledger(2, "spend", 3)], -4),
-    ).toEqual({ requested: 2, used: 3, fromBank: 0, fromToday: 2, beyond: 1 });
+    ).toEqual({
+      requested: 2,
+      used: 3,
+      fromBank: 0,
+      fromToday: 2,
+      beyond: 1,
+      neutralMinutes: 0,
+    });
   });
 
   it("rounds once, to D9's two decimals", () => {

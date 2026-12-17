@@ -341,6 +341,7 @@ describe("the activity's page, tapped into (#41)", () => {
       decayStep: { hours: 1, minutes: 0 },
       alternationBonusPct: 0.5,
       sortOrder: 2,
+      neutral: false,
     });
     expect(container.querySelector("#categoria-2-passo-horas")).toBeNull();
     expect(container.textContent).toContain("Rende no máximo 8h por dia");

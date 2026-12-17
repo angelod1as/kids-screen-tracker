@@ -25,7 +25,11 @@ import {
 import { Panel, PanelText } from "../../../../ui/panel";
 import { PendingMark } from "../../../../ui/pending";
 import { Select } from "../../../../ui/select";
-import { META_CLASS, READOUT_CLASS } from "../../../../ui/style";
+import {
+  META_CLASS,
+  READOUT_CLASS,
+  SURFACE_BG_CLASS,
+} from "../../../../ui/style";
 import type { ApprovalEdits, QueueData } from "../../../actions/queue";
 import {
   approveLogAction,
@@ -229,7 +233,9 @@ function Card({
   );
 
   return (
-    <li className="flex flex-col gap-3 p-3">
+    <li
+      className={`flex flex-col gap-3 p-3 ${entry.neutral ? SURFACE_BG_CLASS : ""}`}
+    >
       <div className="flex items-baseline justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-1">
           <span className="break-words text-base font-bold text-black">
@@ -252,7 +258,18 @@ function Card({
             {formatHours(entry.preview.hours)}
           </span>
         )}
+        {entry.neutral ? (
+          <span className={`${READOUT_CLASS} shrink-0 text-black`}>
+            +{formatHours(0)}
+          </span>
+        ) : null}
       </div>
+
+      {entry.neutral ? (
+        <p className="break-words text-base font-bold text-black">
+          Neutro: aprovar registra o tempo e não conta no saldo.
+        </p>
+      ) : null}
 
       {entry.note === null ? null : (
         <span className="break-words text-base text-black">{entry.note}</span>
@@ -316,11 +333,17 @@ function Card({
                 onChange={(value) => setActivityId(Number(value))}
                 value={String(activityId)}
               >
-                {activities.map((activity) => (
-                  <option key={activity.id} value={activity.id}>
-                    {activity.categoryName} · {activity.name}
-                  </option>
-                ))}
+                {activities
+                  // D61: the server refuses a move across the neutral line.
+                  .filter(
+                    (activity) =>
+                      (activity.neutral === true) === (entry.neutral === true),
+                  )
+                  .map((activity) => (
+                    <option key={activity.id} value={activity.id}>
+                      {activity.categoryName} · {activity.name}
+                    </option>
+                  ))}
               </Select>
 
               <TimeFields
@@ -332,20 +355,22 @@ function Card({
             </>
           ) : null}
 
-          {/* D50: a second path beside correcting the report, for any mode. */}
-          <div className="flex flex-col gap-1">
-            <TimeFields
-              id={`valor-final-${entry.id}`}
-              legend="Valor final (opcional)"
-              onChange={setOverride}
-              value={override}
-            />
-            <p className="text-base text-black">
-              Vazio, o app calcula pela regra. Preenchido, vale este número, e o
-              menino vê no histórico que foi decisão de um adulto e quanto a
-              regra daria.
-            </p>
-          </div>
+          {/* D50: a second path beside correcting the report, for any mode; D61: never a neutral one. */}
+          {entry.neutral ? null : (
+            <div className="flex flex-col gap-1">
+              <TimeFields
+                id={`valor-final-${entry.id}`}
+                legend="Valor final (opcional)"
+                onChange={setOverride}
+                value={override}
+              />
+              <p className="text-base text-black">
+                Vazio, o app calcula pela regra. Preenchido, vale este número, e
+                o menino vê no histórico que foi decisão de um adulto e quanto a
+                regra daria.
+              </p>
+            </div>
+          )}
 
           {isBlankTime(override) ? null : (
             <Field

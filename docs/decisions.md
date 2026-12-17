@@ -1,8 +1,8 @@
 # Decisões — Quanto Tempo Vale?
 
 Vinte e cinco ambiguidades da spec, resolvidas e justificadas antes da primeira
-linha de código, mais as que cada fase mediu depois. Hoje são sessenta,
-D1–D60, mais dezoito emendas e as duas declarações da Fase 4, uma delas
+linha de código, mais as que cada fase mediu depois. Hoje são sessenta e
+uma, D1–D61, mais dezoito emendas e as duas declarações da Fase 4, uma delas
 revogada.
 
 **Onde este documento e `spec.md` discordarem, este documento vence.**
@@ -2512,3 +2512,87 @@ são quartos e arredondam mal, e a tela dizia "0,7" sem dizer de quê.
 porcentagem com as horas ao lado responde "de quanto?" antes da pergunta. Manter
 as notas antigas válidas é a D37 por outra porta: mudar a régua não pode mudar o
 preço do que já foi pago.
+
+---
+
+## A decisão que veio da #147
+
+### D61 — A categoria neutra registra tempo e não mexe no saldo
+
+Os meninos precisam registrar coisas como o Chrome no celular, que não ganham
+nem gastam hora: o adulto quer ver quanto foi usado. Nas palavras do dono: *"uma
+categoria (e.g. Chrome no celular) que a descrição é obrigatória e não
+entra/tira hora."* Até aqui toda categoria era de ganho, e todo aprovado com
+valor escrevia uma linha de saldo.
+
+**Decisão.** Cada categoria tem `neutral`, falso por padrão, numa chave "Conta
+no saldo: Sim / Não, neutra" na Configuração. Uma entrada numa categoria neutra
+registra tempo e nunca credita nem debita.
+
+- **Passa pela fila,** como as outras (D49): o menino registra pelo cronômetro
+  ou sem cronômetro, a entrada nasce pendente e o adulto aprova, corrige a
+  duração ou recusa (D19).
+- **Aprovar grava zero, sem linha no ledger.** `computed_hours = 0` e
+  `category_id` carimbado, o caminho do zero da D10. O motor não é chamado. O
+  lançamento do adulto (D18) numa categoria neutra é permitido e grava o mesmo
+  zero (decisão do dono, no plano).
+- **A observação é obrigatória** para as duas escritas do menino: a chave da D55
+  vale como ligada em toda atividade de categoria neutra, com a mesma recusa no
+  servidor (`stopTimer`, `requestLog`) e o mesmo aviso antes do toque. O adulto
+  não é preso a ela, como na D55.
+- **A guarda é do servidor (D33).** Valor arbitrado (D50) numa entrada neutra é
+  recusado. A correção não move uma entrada de categoria neutra para uma que
+  conta, nem o contrário: seria crédito sem fila, ou tempo de ganho apagado.
+- **Fora da ordem (D32), como o pedido de gasto (D58).** Sem preço e sem
+  janela, a pendência neutra não bloqueia nem é bloqueada.
+- **Fora do motor das outras.** O balde (D3) é por categoria, então o tempo
+  neutro só enche o balde da própria categoria, que não paga nada. A categoria
+  neutra nunca participa da alternância (D56), qualquer que seja o percentual,
+  e some da calculadora.
+- **A chave precifica (D37).** Ligar ou desligar `neutral` com entrada pendente
+  ou cronômetro aberto numa atividade da categoria é recusado, com a frase da
+  D37.
+- **Visível, em cinza.** Na fila, no histórico do menino e do adulto e no
+  resumo do dia (#145), a entrada aparece com "+0h", o tempo e "Não conta no
+  saldo.", sobre o chão `slate-100` (decisão do dono: *"mesmo que com +0.
+  Cinza"*). No resumo do dia, o tempo neutro é uma linha à parte e não entra em
+  "Pedido" nem em "Usado". Fica na aba Geral, como todo zero.
+- **Sem aviso novo (D51).** A pendência neutra avisa os adultos e a decisão
+  avisa o menino, como qualquer entrada.
+- **O WhatsApp livre fica como está.** Fora de escopo.
+
+**Emenda à D42.** O chão `slate-100` passa a marcar também a linha neutra. Ele
+continua mobília: quem diz o significado é a frase "Não conta no saldo.", como
+no desativado da #86. Nenhuma cor nova, nenhum par novo: preto sobre `slate-100`
+já mede 19,17:1.
+
+**Considerado e descartado.**
+
+- *Um `kind` novo no ledger, ou uma linha de 0 h.* `ledger_hours_check` é
+  `> 0`, e a D10 já recusou a linha de 0 h como ruído no extrato.
+- *Tirar a neutra da fila e gravar direto.* Seria o menino escrevendo no
+  histórico sem conferência, o que a D49 nunca permitiu.
+- *Carimbar `neutral` na entrada.* A D37 já tranca a chave enquanto há o que
+  decidir, então a chave viva é a da aprovação.
+
+**A migration não move saldo.** `0017` só adiciona a coluna com
+`ALTER TABLE categories ADD neutral integer DEFAULT false NOT NULL`: não
+reconstrói tabela e não toca em `activity_logs`, `ledger` nem `timers`. Medido
+num banco construído com o código anterior (seed, dado de demonstração, um
+pedido pendente e um cronômetro aberto): saldos iguais (id 3: 9,38 h; id 4:
+−6,25 h), contagens iguais nas nove tabelas, as colunas antigas idênticas por
+hash, `integrity_check` ok, `foreign_key_check` vazio e nenhuma categoria
+neutra. Depois da migration, o pedido pendente foi aprovado pelo mesmo valor da
+prévia, e o cronômetro aberto, parado, virou registro como antes.
+
+**Resíduos aceitos.**
+
+- A sessão que para sozinha (D16, D31) vira registro neutro sem observação,
+  como na D55. O adulto decide com o menino do lado.
+- A marca no histórico é lida da categoria viva. Se o adulto desligar a chave
+  depois, sem nada esperando, as entradas antigas passam a aparecer como zero
+  comum: nenhum saldo muda, porque elas nunca tiveram linha no ledger.
+- O valor da atividade continua obrigatório no formulário de uma categoria
+  neutra, e não é lido por nada.
+- O passo do desgaste e o bônus de alternância continuam editáveis numa
+  categoria neutra, e também não são lidos por nada.

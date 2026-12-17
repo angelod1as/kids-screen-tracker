@@ -31,6 +31,8 @@ export type CategoryRow = {
   alternationBonusPct: number;
   sortOrder: number;
   active: boolean;
+  /** D61. */
+  neutral?: boolean;
   /** Live activities only (#82): an off one is already out of the pickers (D14). */
   activityCount: number;
 };
@@ -43,6 +45,8 @@ export type CategoryInput = {
   decayStepHours: number | null;
   alternationBonusPct: number;
   sortOrder: number;
+  /** D61. Absent keeps what is stored; a new category is born counting. */
+  neutral?: boolean;
 };
 
 type Db = Connection["db"] | Transaction;
@@ -58,6 +62,7 @@ export function listCategories(connection: Connection): CategoryRow[] {
       alternationBonusPct: categories.alternationBonusPct,
       sortOrder: categories.sortOrder,
       active: categories.active,
+      neutral: categories.neutral,
       // Not `count(*)`: the left join gives an empty category one null row.
       activityCount: count(activities.id),
     })
@@ -121,7 +126,15 @@ function requireCategory(input: CategoryInput): CategoryInput {
     decayStepHours,
     alternationBonusPct,
     sortOrder: requireCount(input.sortOrder, "a sort order"),
+    neutral: requireNeutral(input.neutral),
   };
+}
+
+/** D61: a boolean or nothing, since `mode: "boolean"` writes any truthy value. */
+function requireNeutral(neutral: unknown): boolean | undefined {
+  if (neutral === undefined || typeof neutral === "boolean") return neutral;
+
+  throw new Error(`neutral is true or false, received ${String(neutral)}`);
 }
 
 /**
@@ -160,6 +173,7 @@ function requireCategoryRow(db: Db, categoryId: number) {
       active: categories.active,
       decayStepHours: categories.decayStepHours,
       alternationBonusPct: categories.alternationBonusPct,
+      neutral: categories.neutral,
     })
     .from(categories)
     .where(eq(categories.id, categoryId))
@@ -191,6 +205,7 @@ export function createCategory(
         alternationBonusPct: checked.alternationBonusPct,
         sortOrder: checked.sortOrder,
         active: true,
+        neutral: checked.neutral === true,
       })
       .returning({ id: categories.id })
       .get().id;
@@ -215,10 +230,13 @@ export function updateCategory(
       );
     }
 
-    // D37. `name`, `base_rate` (D11) and `sort_order` price nothing.
+    const neutral = checked.neutral ?? found.neutral;
+
+    // D37. `name`, `base_rate` (D11) and `sort_order` price nothing; D61 prices.
     if (
       checked.decayStepHours !== found.decayStepHours ||
-      checked.alternationBonusPct !== found.alternationBonusPct
+      checked.alternationBonusPct !== found.alternationBonusPct ||
+      neutral !== found.neutral
     ) {
       refuseWhileWaiting(tx, activityIdsOf(tx, categoryId), found.name);
     }
@@ -231,6 +249,7 @@ export function updateCategory(
 
     tx.update(categories)
       .set({
+        neutral,
         name: checked.name,
         baseRate: checked.baseRate,
         decayStepHours: checked.decayStepHours,

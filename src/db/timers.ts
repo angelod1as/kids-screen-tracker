@@ -11,6 +11,7 @@ import {
 import type { Connection, Transaction } from "./client";
 import { writeTransaction } from "./client";
 import { requireNoteWhenRequired } from "./input";
+import { noteRequiredColumn } from "./neutral";
 import type { Timer } from "./schema";
 import { activities, activityLogs, categories, timers } from "./schema";
 
@@ -98,7 +99,7 @@ function selectOpenTimer(
         // D38.
         maxSessionMinutes: timers.maxSessionMinutes,
         minSessionMinutes: timers.minSessionMinutes,
-        noteRequired: activities.noteRequired,
+        noteRequired: noteRequiredColumn,
         observationPrompt: activities.observationPrompt,
       })
       .from(timers)
@@ -609,6 +610,8 @@ export type TimedActivity = {
   categoryId: number;
   categoryName: string;
   maxSessionMinutes: number | null;
+  /** D61: the queue's correction stays on its side of the neutral line. */
+  neutral?: boolean;
 };
 
 /**
@@ -621,10 +624,11 @@ export function listTimedActivities(connection: Connection): TimedActivity[] {
       id: activities.id,
       name: activities.name,
       description: activities.description,
-      noteRequired: activities.noteRequired,
+      noteRequired: noteRequiredColumn,
       categoryId: categories.id,
       categoryName: categories.name,
       maxSessionMinutes: activities.maxSessionMinutes,
+      neutral: categories.neutral,
     })
     .from(activities)
     .innerJoin(categories, eq(activities.categoryId, categories.id))
